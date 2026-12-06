@@ -1,6 +1,7 @@
 #include <iostream>
 #include <string>
 #include <vector>
+#include <random>
 #include "FiniteFunctions.h"
 #include <filesystem> //To check extensions in a nice way
 
@@ -62,9 +63,18 @@ Integration by hand (output needed to normalise function when plotting)
 ###################
 */ 
 double FiniteFunction::integrate(int Ndiv){ //private
-  //ToDo write an integrator
-  return -99;  
+  double h = (m_RMax - m_RMin)/(double)Ndiv;
+  double integral = 0.5*this->callFunction(m_RMin) + 0.5*this->callFunction(m_RMax);
+
+  for (int i = 1; i < Ndiv; i++){
+    double x = m_RMin + i*h;
+    integral += this->callFunction(x);
+  }
+
+  integral *= h;
+  return integral;
 }
+
 double FiniteFunction::integral(int Ndiv) { //public
   if (Ndiv <= 0){
     std::cout << "Invalid number of divisions for integral, setting Ndiv to 1000" <<std::endl;
@@ -237,4 +247,46 @@ void FiniteFunction::generatePlot(Gnuplot &gp){
     gp << "plot '-' with points ps 2 lc rgb 'blue' title 'sampled data'\n";
     gp.send1d(m_samples);
   }
+}
+
+//Step 4: Adding Metropolis sampling function
+std::vector<double> FiniteFunction::Sample(
+    int Nsamples, double proposalSigma)
+{
+    std::random_device rd;
+    std::mt19937 gen(rd());
+
+    std::uniform_real_distribution<double>
+        uniform(m_RMin, m_RMax);
+
+    std::uniform_real_distribution<double>
+        accept(0.0, 1.0);
+
+    std::normal_distribution<double>
+        proposal(0.0, proposalSigma);
+
+    double x = uniform(gen);
+    std::vector<double> samples;
+    samples.reserve(Nsamples);
+
+    for (int i = 0; i < Nsamples; i++) {
+        double y = x + proposal(gen);
+
+        if (y < m_RMin || y > m_RMax) {
+            samples.push_back(x);
+            continue;
+        }
+
+        double fx = this->callFunction(x);
+        double fy = this->callFunction(y);
+        double A = std::min(fy/fx, 1.0);
+
+        if (accept(gen) < A) {
+            x = y;
+        }
+
+        samples.push_back(x);
+    }
+
+    return samples;
 }
